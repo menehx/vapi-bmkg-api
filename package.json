@@ -1,0 +1,1 @@
+{"dependencies":{"@hono/node-server":"^1.13.0","hono":"^4.6.0"},"description":"BMKG Gempa API — Indonesian earthquake data sold per call over x402 (USDC on Base) via vAPI Call.","name":"vapi-bmkg-api","private":true,"scripts":{"start":"node server.js"},"type":"module","version":"1.0.0"}
