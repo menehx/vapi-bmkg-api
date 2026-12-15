@@ -9,9 +9,12 @@ import { cors } from "hono/cors";
 // Payout goes to the vAPI agent wallet (deliberate owner choice).
 
 // x402.org's public facilitator has no exact scheme on Base mainnet
-// (only Base Sepolia), so verify/settle goes through PayAI's facilitator,
-// which registers x402 v2 exact on eip155:8453.
-const facilitator = "https://facilitator.payai.network";
+// (only Base Sepolia). PayAI's facilitator worked until 2026-12-15, when
+// its free credits (1,000 lifetime per receiving wallet, shared-host pool
+// on Vercel) ran out and settlement started returning 502. Mogami's v2
+// facilitator is free with no API key and registers x402 v2 exact on
+// eip155:8453.
+const facilitator = "https://v2.facilitator.mogami.tech";
 const payTo = "0x11E9afd4e9Cc6131804bB13B2A5B67cAa5202F7f"; // vAPI agent wallet "main"
 const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const PRICE_ATOMIC = "1000"; // $0.001
