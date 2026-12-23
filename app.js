@@ -13,8 +13,15 @@ import { cors } from "hono/cors";
 // its free credits (1,000 lifetime per receiving wallet, shared-host pool
 // on Vercel) ran out and settlement started returning 502. Mogami's v2
 // facilitator is free with no API key and registers x402 v2 exact on
-// eip155:8453.
-const facilitator = "https://v2.facilitator.mogami.tech";
+// eip155:8453, but it went unreachable on 2026-12-23 (paid calls 500'd).
+// So verify+settle tries each facilitator in order; the EIP-3009 nonce
+// can only settle once on-chain, so falling through is safe.
+const facilitators = [
+  "https://v2.facilitator.mogami.tech",
+  "https://facilitator.radiustech.xyz",
+  "https://facilitator.dexter.cash",
+  "https://facilitator.payai.network",
+];
 const payTo = "0x11E9afd4e9Cc6131804bB13B2A5B67cAa5202F7f"; // vAPI agent wallet "main"
 const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const PRICE_ATOMIC = "1000"; // $0.001
@@ -101,26 +108,42 @@ function paid(path) {
     };
     const headers = { "content-type": "application/json" };
 
-    const verify = await fetch(`${facilitator}/verify`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
-    const verified = await verify.json();
-    console.log("VERIFY", verify.status, JSON.stringify(verified));
-    if (!verify.ok || !verified.isValid) {
-      return c.json({ error: "Payment verification failed" }, 402);
-    }
+    let settlement = null;
+    let lastError = "no facilitator tried";
+    for (const facilitator of facilitators) {
+      try {
+        const verify = await fetch(`${facilitator}/verify`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+        });
+        const verified = await verify.json();
+        console.log("VERIFY", facilitator, verify.status, JSON.stringify(verified));
+        if (!verify.ok || !verified.isValid) {
+          lastError = `verify failed at ${facilitator}`;
+          continue;
+        }
 
-    const settle = await fetch(`${facilitator}/settle`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
-    const settlement = await settle.json();
-    console.log("SETTLE", settle.status, JSON.stringify(settlement));
-    if (!settle.ok || !settlement.success) {
-      return c.json({ error: "Payment settlement failed" }, 502);
+        const settle = await fetch(`${facilitator}/settle`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+        });
+        const result = await settle.json();
+        console.log("SETTLE", facilitator, settle.status, JSON.stringify(result));
+        if (!settle.ok || !result.success) {
+          lastError = `settle failed at ${facilitator}`;
+          continue;
+        }
+        settlement = result;
+        break;
+      } catch (e) {
+        console.log("FACILITATOR ERROR", facilitator, e.message);
+        lastError = `${facilitator} unreachable: ${e.message}`;
+      }
+    }
+    if (!settlement) {
+      return c.json({ error: `Payment settlement failed (${lastError})` }, 502);
     }
 
     let data;
